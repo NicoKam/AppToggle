@@ -1,0 +1,14 @@
+.build/
+dist/
+.swiftpm/
+.DS_Store
+
+# Local evidence may contain application mappings, screenshots and machine paths.
+Evidence/
+signing-identity.txt
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.pfx
