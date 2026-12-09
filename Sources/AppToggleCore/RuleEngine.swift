@@ -24,6 +24,8 @@ public enum RuleActivity: Equatable {
     }
 
     @Published public private(set) var rules: [AppRule] = []
+    public let settingsShortcutID = UUID()
+    @Published public private(set) var settingsShortcut: KeyChord?
     @Published public private(set) var recording: UUID?
     @Published public private(set) var notice: RuleNotice?
     @Published public private(set) var storageIssue: String? { didSet { refreshProblems() } }
@@ -38,6 +40,7 @@ public enum RuleActivity: Equatable {
     private let registry: any HotKeyRegistry
     private let driver: any ToggleDriver
     private let ownBundleID: String
+    private let onOpenSettings: @MainActor () -> Void
     private let timeout: TimeInterval
     private let noticeScheduler: any RuleNoticeScheduler
     private var cancelNotice: (@MainActor () -> Void)?
@@ -46,16 +49,20 @@ public enum RuleActivity: Equatable {
     private var reportedRepeats: Set<UInt32> = []
     private var loaded = false
     private var canWrite = true
+    private var settingsShortcutLoaded = false
+    private var canWriteSettingsShortcut = true
     private var started = false
 
     public init(store: any RulePersistence, resolver: any TargetResolver, registry: any HotKeyRegistry,
-                driver: any ToggleDriver, ownBundleID: String, timeout: Duration = .seconds(6),
+                driver: any ToggleDriver, ownBundleID: String, onOpenSettings: @escaping @MainActor () -> Void,
+                timeout: Duration = .seconds(6),
                 noticeScheduler: any RuleNoticeScheduler = MainQueueNoticeScheduler()) {
         self.store = store
         self.resolver = resolver
         self.registry = registry
         self.driver = driver
         self.ownBundleID = ownBundleID
+        self.onOpenSettings = onOpenSettings
         self.noticeScheduler = noticeScheduler
         let components = timeout.components
         self.timeout = Double(components.seconds) + Double(components.attoseconds) / 1e18
@@ -70,6 +77,7 @@ public enum RuleActivity: Equatable {
             do { rules = try store.load() }
             catch {
                 canWrite = false
+                canWriteSettingsShortcut = false
                 storageIssue = "无法读取已保存规则；为保护原数据，暂不写入：\(error.localizedDescription)"
                 return
             }
@@ -86,6 +94,19 @@ public enum RuleActivity: Equatable {
             catch { setIssue(.registration, rule.id, error.localizedDescription) }
         }
         if repaired { save() }
+        // Existing application rules get registration priority when stored data conflicts.
+        if !settingsShortcutLoaded {
+            settingsShortcutLoaded = true
+            do { settingsShortcut = try store.loadSettingsShortcut() }
+            catch {
+                canWriteSettingsShortcut = false
+                setIssue(.edit, settingsShortcutID, "无法读取设置快捷键；为保护原数据，暂不写入：\(error.localizedDescription)")
+            }
+        }
+        if let chord = settingsShortcut {
+            do { registrations[settingsShortcutID] = try register(chord, id: settingsShortcutID) }
+            catch { setIssue(.registration, settingsShortcutID, error.localizedDescription) }
+        }
     }
 
     public func stop() {
@@ -102,6 +123,12 @@ public enum RuleActivity: Equatable {
         reportedRepeats.removeAll()
         received.removeAll()
         busy.removeAll()
+    }
+
+    public var settingsShortcutActivity: RuleActivity {
+        guard settingsShortcut != nil else { return .needsShortcut }
+        guard registrations[settingsShortcutID] != nil else { return .registrationFailed }
+        return received.contains(settingsShortcutID) ? .received : .registered
     }
 
     public func activity(for rule: AppRule) -> RuleActivity {
@@ -151,7 +178,11 @@ public enum RuleActivity: Equatable {
     }
 
     public func beginRecording(_ id: UUID) {
-        guard canWrite, index(of: id) != nil else { return }
+        if id == settingsShortcutID {
+            guard canWriteSettingsShortcut else { return }
+        } else {
+            guard canWrite, index(of: id) != nil else { return }
+        }
         recording = id
     }
 
@@ -161,7 +192,13 @@ public enum RuleActivity: Equatable {
     }
 
     public func submitRecording(_ chord: KeyChord) {
-        guard let id = recording, let index = index(of: id) else { return }
+        guard let id = recording else { return }
+        if id == settingsShortcutID {
+            recording = nil
+            bindSettingsShortcut(chord)
+            return
+        }
+        guard let index = index(of: id) else { return }
         recording = nil
         let rule = rules[index]
         if rule.chord == chord, registrations[id] != nil || !rule.enabled { clearNotice(); return }
@@ -199,6 +236,7 @@ public enum RuleActivity: Equatable {
     }
 
     public func clearShortcut(_ id: UUID) {
+        if id == settingsShortcutID { clearSettingsShortcut(); return }
         guard canWrite, let index = index(of: id), let chord = rules[index].chord else { return }
         if recording == id { cancelRecording() }
         do { try removeRegistration(id) }
@@ -227,6 +265,56 @@ public enum RuleActivity: Equatable {
         storageIssue = nil
         clearNotice()
         AppLog.rules.notice("binding.cleared rule=\(id.uuidString, privacy: .public)")
+    }
+
+    public func retrySettingsShortcut() {
+        if let chord = settingsShortcut { bindSettingsShortcut(chord) }
+    }
+
+    private func bindSettingsShortcut(_ chord: KeyChord) {
+        guard canWriteSettingsShortcut else { return }
+        let id = settingsShortcutID
+        if settingsShortcut == chord, registrations[id] != nil { clearNotice(); return }
+        do {
+            let token = try register(chord, id: id)
+            do { try removeRegistration(id) }
+            catch { try? registry.unregister(token); throw error }
+            registrations[id] = token
+            settingsShortcut = chord
+            setIssue(.edit, id, nil)
+            setIssue(.registration, id, nil)
+            do { try store.saveSettingsShortcut(chord) }
+            catch {
+                let message = "设置快捷键已在本次会话生效，但未保存：\(error.localizedDescription)"
+                setIssue(.edit, id, message)
+                show(message, focus: id, kind: .bindingFailure)
+                return
+            }
+            clearNotice()
+        } catch {
+            if registrations[id] == nil { setIssue(.registration, id, error.localizedDescription) }
+            showBindingFailure(error.localizedDescription, id: id)
+        }
+    }
+
+    private func clearSettingsShortcut() {
+        guard canWriteSettingsShortcut, let chord = settingsShortcut else { return }
+        let id = settingsShortcutID
+        if recording == id { cancelRecording() }
+        do { try removeRegistration(id) }
+        catch { showBindingFailure(error.localizedDescription, id: id, action: "无法清除快捷键"); return }
+        do { try store.saveSettingsShortcut(nil) }
+        catch {
+            do { registrations[id] = try register(chord, id: id) }
+            catch { setIssue(.registration, id, "保存失败后恢复注册也失败：\(error.localizedDescription)") }
+            setIssue(.edit, id, "清除未保存")
+            showBindingFailure(error.localizedDescription, id: id, action: "无法清除快捷键")
+            return
+        }
+        settingsShortcut = nil
+        issues[id] = nil
+        refreshProblems()
+        clearNotice()
     }
 
     public func setEnabled(_ enabled: Bool, id: UUID) {
@@ -288,14 +376,18 @@ public enum RuleActivity: Equatable {
                 }
                 return
             }
-            guard let index = index(of: id) else { return }
+            let ruleIndex = index(of: id)
+            guard id == settingsShortcutID || ruleIndex != nil else { return }
             AppLog.shortcuts.notice("event.received rule=\(id.uuidString, privacy: .public)")
             if recording != nil {
                 AppLog.shortcuts.debug("event.recording rule=\(id.uuidString, privacy: .public)")
-                if let chord = rules[index].chord { submitRecording(chord) }
+                let chord = id == settingsShortcutID ? settingsShortcut : ruleIndex.flatMap { rules[$0].chord }
+                if let chord { submitRecording(chord) }
                 return
             }
             if !received.contains(id) { received.insert(id) }
+            if id == settingsShortcutID { onOpenSettings(); return }
+            guard let index = ruleIndex else { return }
             guard flights[id] == nil else {
                 AppLog.shortcuts.notice("event.ignored rule=\(id.uuidString, privacy: .public) reason=in-flight")
                 return
@@ -363,6 +455,9 @@ public enum RuleActivity: Equatable {
     private func register(_ chord: KeyChord, id: UUID) throws -> UInt32 {
         if let conflict = rules.first(where: { $0.id != id && $0.chord == chord }) {
             throw RuleConflict(name: conflict.name)
+        }
+        if id != settingsShortcutID, settingsShortcut == chord {
+            throw RuleConflict(name: "打开 AppToggle 设置")
         }
         return try registry.register(chord, for: id)
     }

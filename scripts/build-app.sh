@@ -10,6 +10,7 @@ security find-identity -v -p codesigning | grep -F "$identity" >/dev/null || {
     printf 'Configured local signing identity %s is unavailable. No certificate was created and no fallback used.\n' "$identity" >&2; exit 2;
 }
 requirement="identifier \"local.apptoggle.mac\" and certificate leaf = H\"$identity\""
+scripts/build-icons.sh
 swift build -c "$mode" --product AppToggle
 bin=$(swift build -c "$mode" --show-bin-path)
 mkdir -p dist Evidence
@@ -20,6 +21,7 @@ mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp Info.plist "$bundle/Contents/Info.plist"
 cp "$bin/AppToggle" "$bundle/Contents/MacOS/AppToggle"
 cp THIRD-PARTY-LICENSES.txt "$bundle/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+cp Resources/AppToggle.icns "$bundle/Contents/Resources/AppToggle.icns"
 printf '%s\n' "$(pwd -P)" > "$bundle/Contents/Resources/AppToggle-source.txt"
 shopt -s nullglob
 for resources in "$bin"/*.bundle; do

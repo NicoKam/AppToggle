@@ -17,6 +17,7 @@ struct SettingsView: View {
     @State private var helpHovered = false
     private static let helpItems = [
         "设置修改会自动保存。",
+        "打开设置快捷键默认未设置，仅打开 AppToggle 的设置窗口，无需辅助功能权限。",
         "快捷键需包含 Command、Control 或 Option，Shift 可选。",
         "按 Esc 取消录制，原快捷键不变。",
         "关闭设置窗口后，快捷键继续运行。",
@@ -28,6 +29,8 @@ struct SettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            settingsShortcutRow
+            Divider()
             HStack {
                 Text("应用快捷键").font(.title3.weight(.semibold))
                 Spacer()
@@ -120,6 +123,75 @@ struct SettingsView: View {
 
 
 
+    private var settingsShortcutRow: some View {
+        let id = engine.settingsShortcutID
+        let activity = engine.settingsShortcutActivity
+        let recording = engine.recording == id
+        let details = engine.details(for: id)
+        let state = engine.settingsShortcut == nil ? "未设置" : activityLabel(activity)
+        return HStack(spacing: 6) {
+            Image(systemName: "gearshape").frame(width: 24).foregroundStyle(.secondary)
+            Text("打开设置快捷键").frame(maxWidth: .infinity, alignment: .leading)
+            shortcutControl(engine.settingsShortcut, id: id, name: "打开设置", identifier: "settings")
+            Button { detailedRule = id } label: {
+                statusIcon(activity, recording: recording, hasIssue: !details.isEmpty)
+            }
+            .buttonStyle(.plain).frame(width: 24, height: 24)
+            .accessibilityLabel("打开设置快捷键：\(recording ? "正在录制" : state)")
+            .accessibilityIdentifier("status-settings")
+            .help(details.isEmpty ? "\(state)；仅打开 AppToggle 设置，无需辅助功能权限。" : details.joined(separator: "\n"))
+            .popover(isPresented: Binding(get: { detailedRule == id }, set: { if !$0 { detailedRule = nil } })) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("打开 AppToggle 设置").font(.headline)
+                    Text(state).font(.caption).foregroundStyle(.secondary)
+                    Text("默认不占用按键，无需辅助功能权限。").font(.caption)
+                    ForEach(details.indices, id: \.self) { index in
+                        Text(details[index]).font(.caption).foregroundStyle(.orange)
+                    }
+                    if activity == .registrationFailed, engine.settingsShortcut != nil {
+                        Button("重试注册") { engine.retrySettingsShortcut() }
+                    }
+                }
+                .padding(12).frame(width: 320, alignment: .leading)
+            }
+        }
+        .padding(6)
+        .background(.quaternary.opacity(0.6), in: RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("settings-shortcut-row")
+    }
+
+    private func shortcutControl(_ chord: KeyChord?, id: UUID, name: String, identifier: String) -> some View {
+        let recording = engine.recording == id
+        return HStack(spacing: 0) {
+            Button { record(id) } label: {
+                Text(recording ? "按下快捷键" : chord.map { String(describing: $0.shortcut) } ?? "录制快捷键")
+                    .lineLimit(1).frame(width: 92, height: 18)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(name) 快捷键")
+            .accessibilityIdentifier("record-\(identifier)")
+            .help("按键组合：Command、Control 或 Option；可加 Shift。")
+            Group {
+                if chord != nil {
+                    Button { clear(id) } label: { Image(systemName: "xmark.circle.fill") }
+                        .buttonStyle(.plain).foregroundStyle(.secondary)
+                        .accessibilityLabel("清除 \(name) 快捷键")
+                        .accessibilityIdentifier("clear-\(identifier)")
+                        .help("清除快捷键")
+                } else { Color.clear.accessibilityHidden(true) }
+            }
+            .frame(width: 16, height: 18)
+        }
+        .padding(.horizontal, 6).frame(width: 120, height: 24)
+        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
+        .overlay {
+            RoundedRectangle(cornerRadius: 5)
+                .strokeBorder(recording ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: recording ? 2 : 1)
+                .allowsHitTesting(false)
+        }
+    }
+
     private var rulesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -190,35 +262,7 @@ struct SettingsView: View {
                 .padding(12).frame(width: 320, alignment: .leading)
                 .accessibilityIdentifier("rule-details")
             }
-            HStack(spacing: 0) {
-                Button { record(rule.id) } label: {
-                    Text(recording ? "按下快捷键" : rule.chord.map { String(describing: $0.shortcut) } ?? "录制快捷键")
-                        .lineLimit(1).frame(width: 92, height: 18)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("\(rule.name) 快捷键")
-                .accessibilityIdentifier("record-\(rule.bundleID)")
-                .help("按键组合：Command、Control 或 Option；可加 Shift。")
-                Group {
-                    if rule.chord != nil {
-                        Button { clear(rule.id) } label: { Image(systemName: "xmark.circle.fill") }
-                            .buttonStyle(.plain).foregroundStyle(.secondary)
-                            .accessibilityLabel("清除 \(rule.name) 快捷键")
-                            .accessibilityIdentifier("clear-\(rule.bundleID)")
-                            .help("清除快捷键")
-                    } else {
-                        Color.clear.accessibilityHidden(true)
-                    }
-                }
-                .frame(width: 16, height: 18)
-            }
-            .padding(.horizontal, 6).frame(width: 120, height: 24)
-            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 5))
-            .overlay {
-                RoundedRectangle(cornerRadius: 5)
-                    .strokeBorder(recording ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: recording ? 2 : 1)
-                    .allowsHitTesting(false)
-            }
+            shortcutControl(rule.chord, id: rule.id, name: rule.name, identifier: rule.bundleID)
             Button { detailedRule = rule.id } label: {
                 statusIcon(activity, recording: recording, hasIssue: missing || !details.isEmpty)
             }

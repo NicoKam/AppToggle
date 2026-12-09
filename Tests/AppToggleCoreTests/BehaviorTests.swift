@@ -608,6 +608,7 @@ private func require<T>(_ value: T?, line: UInt = #line) throws -> T {
     lazy var engine = makeEngine()
     let timeout: Duration
     let noticeClock = ManualNoticeScheduler()
+    var settingsOpenRequests = 0
 
     init(timeout: Duration = .seconds(2)) {
         self.timeout = timeout
@@ -623,7 +624,8 @@ private func require<T>(_ value: T?, line: UInt = #line) throws -> T {
     }
 
     func makeEngine() -> RuleEngine {
-        RuleEngine(store: store, resolver: targets, registry: keys, driver: driver, ownBundleID: Self.own, timeout: timeout, noticeScheduler: noticeClock)
+        RuleEngine(store: store, resolver: targets, registry: keys, driver: driver, ownBundleID: Self.own,
+                   onOpenSettings: { [weak self] in self?.settingsOpenRequests += 1 }, timeout: timeout, noticeScheduler: noticeClock)
     }
 
     func bind(_ app: AppTarget, _ chord: KeyChord) throws -> UUID {
@@ -677,6 +679,11 @@ private func require<T>(_ value: T?, line: UInt = #line) throws -> T {
     func save(_ rules: [AppRule]) throws {
         if rejectsSave { throw FixtureFailure(message: "保存失败") }
         try base.save(rules)
+    }
+    func loadSettingsShortcut() throws -> KeyChord? { try base.loadSettingsShortcut() }
+    func saveSettingsShortcut(_ chord: KeyChord?) throws {
+        if rejectsSave { throw FixtureFailure(message: "保存失败") }
+        try base.saveSettingsShortcut(chord)
     }
 }
 

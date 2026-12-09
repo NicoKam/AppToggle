@@ -19,11 +19,13 @@ import UniformTypeIdentifiers
     private let keys = CarbonHotKeys()
     private lazy var engine = RuleEngine(store: DefaultsRules(), resolver: BundleTargets(), registry: keys,
                                          driver: WorkspaceToggle(onAccessRequired: { [weak self] in self?.access.markNeeded() }),
-                                         ownBundleID: Bundle.main.bundleIdentifier ?? "local.apptoggle.mac")
+                                         ownBundleID: Bundle.main.bundleIdentifier ?? "local.apptoggle.mac",
+                                         onOpenSettings: { [weak self] in self?.showSettings() })
     private lazy var recorder = ShortcutRecorder(engine: engine)
     private lazy var login = LoginSettings(service: SystemLogin())
     private lazy var access = WindowAccessSettings(service: SystemWindowAccess())
     private let startup = StartupGuide()
+    private let startupAccessPrompt = StartupAccessibilityPrompt()
     private var startupKind: StartupKind = .manual
     private var statusItem: NSStatusItem?
     private var statusObservation: AnyCancellable?
@@ -68,8 +70,14 @@ import UniformTypeIdentifiers
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.access.refresh()
-            if self.startup.offer(kind: self.startupKind, isTrusted: self.access.status == .trusted) {
-                self.showSettings()
+            let offerSettings = self.startup.offer(kind: self.startupKind, isTrusted: self.access.status == .trusted)
+            if let response = self.startupAccessPrompt.presentIfNeeded() {
+                if response == .alertFirstButtonReturn {
+                    self.access.request()
+                    if self.access.issue != nil { self.showSettings() }
+                } else if offerSettings {
+                    self.showSettings()
+                }
             }
         }
     }
@@ -140,19 +148,7 @@ import UniformTypeIdentifiers
         let window: NSWindow
         if let settingsWindow { window = settingsWindow }
         else {
-            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 560, height: 390),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.isRestorable = false
-            window.title = "AppToggle 设置"
-            window.identifier = NSUserInterfaceItemIdentifier("AppToggle.Settings")
-            window.contentMinSize = NSSize(width: 520, height: 300)
-            window.delegate = self
-            window.center()
-            settingsWindow = window
-        }
-        if window.contentViewController == nil {
-            window.contentViewController = NSHostingController(rootView: SettingsView(engine: engine, login: login, access: access,
+            let controller = NSHostingController(rootView: SettingsView(engine: engine, login: login, access: access,
                 select: { [weak self] id in self?.chooseApplication(replacing: id) },
                 record: { [weak self] id in self?.recorder.begin(id) },
                 cancel: { [weak self] in self?.recorder.cancel() },
@@ -160,6 +156,19 @@ import UniformTypeIdentifiers
                     self?.engine.clearShortcut(id)
                     self?.recorder.reconcile()
                 }))
+            // The resizable NSWindow owns its frame, not SwiftUI's ideal content size.
+            controller.sizingOptions = []
+            window = NSWindow(contentViewController: controller)
+            window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
+            window.isReleasedWhenClosed = false
+            window.isRestorable = false
+            window.title = "AppToggle 设置"
+            window.identifier = NSUserInterfaceItemIdentifier("AppToggle.Settings")
+            window.contentMinSize = NSSize(width: 520, height: 300)
+            window.setContentSize(NSSize(width: 560, height: 390))
+            window.delegate = self
+            window.setFrameAutosaveName("AppToggle.Settings")
+            settingsWindow = window
         }
         login.refresh()
         refreshAccess()
@@ -208,8 +217,6 @@ import UniformTypeIdentifiers
 
     func windowWillClose(_ notification: Notification) {
         recorder.cancel()
-        // Keep the NSWindow identity, not an off-screen SwiftUI observation/render tree.
-        settingsWindow?.contentViewController = nil
         _ = setSettingsRole(false)
     }
 }

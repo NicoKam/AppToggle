@@ -49,11 +49,14 @@ public struct AppRule: Identifiable, Equatable, Codable, Sendable {
 @MainActor public protocol RulePersistence {
     func load() throws -> [AppRule]
     func save(_ rules: [AppRule]) throws
+    func loadSettingsShortcut() throws -> KeyChord?
+    func saveSettingsShortcut(_ chord: KeyChord?) throws
 }
 
 @MainActor public struct DefaultsRules: RulePersistence {
     private let defaults: UserDefaults
     private let key = "rules.v1"
+    private let settingsKey = "settingsShortcut.v1"
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -65,6 +68,17 @@ public struct AppRule: Identifiable, Equatable, Codable, Sendable {
 
     public func save(_ rules: [AppRule]) throws {
         defaults.set(try JSONEncoder().encode(rules), forKey: key)
+    }
+
+    public func loadSettingsShortcut() throws -> KeyChord? {
+        guard let raw = defaults.object(forKey: settingsKey) else { return nil }
+        guard let data = raw as? Data else { throw CocoaError(.coderReadCorrupt) }
+        return try JSONDecoder().decode(KeyChord.self, from: data)
+    }
+
+    public func saveSettingsShortcut(_ chord: KeyChord?) throws {
+        if let chord { defaults.set(try JSONEncoder().encode(chord), forKey: settingsKey) }
+        else { defaults.removeObject(forKey: settingsKey) }
     }
 }
 
