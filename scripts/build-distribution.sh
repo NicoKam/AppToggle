@@ -56,7 +56,9 @@ done
 /usr/bin/xcrun lipo -create "$staging/AppToggle-arm64" "$staging/AppToggle-x86_64" -output "$bundle/Contents/MacOS/AppToggle"
 /bin/chmod 755 "$bundle/Contents/MacOS/AppToggle"
 /usr/bin/ditto Info.plist "$bundle/Contents/Info.plist"
-/usr/bin/ditto THIRD-PARTY-LICENSES.txt "$bundle/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+for notice in LICENSE THIRD-PARTY-LICENSES.txt; do
+    /usr/bin/ditto "$notice" "$bundle/Contents/Resources/$notice"
+done
 /usr/bin/ditto Resources/AppToggle.icns "$bundle/Contents/Resources/AppToggle.icns"
 printf 'AppToggle %s build %s internal-test; macOS 13+; arm64 + x86_64; local certificate; not notarized.\n' "$version" "$build_number" > "$bundle/Contents/Resources/AppToggle-distribution.txt"
 /usr/bin/ditto scripts/install.command "$package/install.command"
@@ -64,6 +66,9 @@ printf 'AppToggle %s build %s internal-test; macOS 13+; arm64 + x86_64; local ce
 /usr/bin/plutil -lint "$bundle/Contents/Info.plist"
 [[ $(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$bundle/Contents/Info.plist") == AppToggle.icns ]]
 /usr/bin/cmp Resources/AppToggle.icns "$bundle/Contents/Resources/AppToggle.icns"
+for notice in LICENSE THIRD-PARTY-LICENSES.txt; do
+    /usr/bin/cmp "$notice" "$bundle/Contents/Resources/$notice"
+done
 [[ $(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$bundle/Contents/Info.plist") == 13.0 ]]
 /usr/bin/xcrun lipo "$bundle/Contents/MacOS/AppToggle" -verify_arch arm64 x86_64
 for arch in arm64 x86_64; do
@@ -90,6 +95,9 @@ extracted="$staging/extracted/$package_name"
 /bin/bash -n "$extracted/install.command"
 /usr/bin/plutil -lint "$extracted/AppToggle.app/Contents/Info.plist"
 /usr/bin/cmp Resources/AppToggle.icns "$extracted/AppToggle.app/Contents/Resources/AppToggle.icns"
+for notice in LICENSE THIRD-PARTY-LICENSES.txt; do
+    /usr/bin/cmp "$notice" "$extracted/AppToggle.app/Contents/Resources/$notice"
+done
 /usr/bin/xcrun lipo "$extracted/AppToggle.app/Contents/MacOS/AppToggle" -verify_arch arm64 x86_64
 /usr/bin/codesign --verify --deep --strict --all-architectures -R="$requirement" "$extracted/AppToggle.app"
 /bin/mv "$package" "dist/$package_name"

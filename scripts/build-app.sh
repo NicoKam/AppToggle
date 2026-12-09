@@ -20,7 +20,9 @@ bundle="$staging/AppToggle.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Resources"
 cp Info.plist "$bundle/Contents/Info.plist"
 cp "$bin/AppToggle" "$bundle/Contents/MacOS/AppToggle"
-cp THIRD-PARTY-LICENSES.txt "$bundle/Contents/Resources/THIRD-PARTY-LICENSES.txt"
+for notice in LICENSE THIRD-PARTY-LICENSES.txt; do
+    cp "$notice" "$bundle/Contents/Resources/$notice"
+done
 cp Resources/AppToggle.icns "$bundle/Contents/Resources/AppToggle.icns"
 printf '%s\n' "$(pwd -P)" > "$bundle/Contents/Resources/AppToggle-source.txt"
 shopt -s nullglob

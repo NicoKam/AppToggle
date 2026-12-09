@@ -1,4 +1,4 @@
-# AppToggle 1.0.1（构建 8）
+# AppToggle 1.0.1（构建 9）
 
 免费的 macOS 菜单栏应用：用同一个快捷键启动、激活或隐藏指定应用。无需账号，不联网、不上传数据、不限制规则数。配置和未运行目标启动不需要权限；识别全屏/关闭窗口并恢复最小化需要 AppToggle 的辅助功能权限，不需要输入监控或录屏。
 
@@ -26,13 +26,13 @@
 
 ## 跨设备内测安装
 
-1. 仅运行本次明确受信任来源的内测包 `AppToggle-1.0.1-build8-internal-test.zip`，设置窗口采用系统默认定位，修复关闭后重建布局造成的漂移，保留默认留空的设置页快捷键、启动辅助功能引导与选定的浅色底 **磁吸双片** 图标。解压后保持目录内 `AppToggle.app` 与 `install.command` 相邻；可以放在含空格或中文的目录，不要直接从 ZIP 内运行。接收方不需要源码、Swift、下载依赖、账号、签名私钥或重新签名。已确认的历史 AppToggle 分发包与解压产物在新包校验成功后清理，`dist/` 仅保留最新版包及安装目录。
+1. 仅运行本次明确受信任来源的内测包 `AppToggle-1.0.1-build9-internal-test.zip`，包含本项目 MIT 许可证和原第三方许可通知；设置窗口采用系统默认定位，保留默认留空的设置页快捷键、启动辅助功能引导与选定的浅色底 **磁吸双片** 图标。解压后保持目录内 `AppToggle.app` 与 `install.command` 相邻；可以放在含空格或中文的目录，不要直接从 ZIP 内运行。接收方不需要源码、Swift、下载依赖、账号、签名私钥或重新签名。已确认的历史 AppToggle 分发包与解压产物在新包校验成功后清理，`dist/` 仅保留最新版包及安装目录。
 2. 先从菜单栏退出正在运行的 AppToggle，再双击 `install.command` 在终端运行；也可用终端执行 `"/解压目录/install.command"`。只有 `/Applications/AppToggle.app` 会被安装或升级。需要管理员权限时使用系统 `sudo` 提示，脚本不读取或保存密码。若系统阻止打开脚本，不要清除隔离属性或关闭安全检查；按系统提示为这个受信任文件手动允许打开。
 3. 先尝试打开 AppToggle；若被 Gatekeeper 拦截，在尝试打开后一小时内，前往 **系统设置 → 隐私与安全性 → 安全性 → 打开/仍要打开**，由你在系统界面输入登录密码以允许，再次启动。参见 [Apple 官方说明](https://support.apple.com/en-cn/guide/mac-help/mh40616/mac)。启动后如实际辅助功能权限未生效，会显示 **AppToggle 需要辅助功能权限**，说明运行中应用窗口切换需要权限，提供 **去授权**、**稍后**；选择去授权后请自行在 **系统设置 → 隐私与安全性 → 辅助功能** 中启用 AppToggle，如果列表中没有它，点击 **+** 并选择 `/Applications/AppToggle.app` 再开启开关，参见 [Apple 辅助功能说明](https://support.apple.com/guide/mac-help/allow-accessibility-apps-to-access-your-mac-mh43185/mac)。稍后也不影响配置、录制或冷启动。安装器不读取或保存密码、不清除 `com.apple.quarantine`，不改 Gatekeeper、钥匙串、TCC 或辅助功能开关，不安装证书；不承诺其他 Mac 无首次安全提示。
 
 脚本区分 **安装已完成并校验签名**、**已请求打开** 与仍待用户完成的系统允许/授权；`open` 接受请求不证明窗口已打开。升级会检查源、暂存副本和最终安装的 Bundle ID、可执行包与全部架构严格签名，要求 identifier `local.apptoggle.mac` 和 leaf SHA-1 `0E9152B441DA60DA0CD4CA7DC515436CCAFDCCDD`；不依赖开发路径标记。已有目标是符号链接、身份/签名不匹配或 AppToggle 正在运行时拒绝操作，不删除其他应用、不强杀。复制失败时旧安装不变；替换或最终验证失败时尝试恢复旧安装，不能恢复时保留恢复目录并明确报告，不把失败当安装成功。用户偏好与规则不随包分发，也不会由安装器改动。
 
-`"/解压目录/install.command" --check` 只读检查当前系统、源包、目标身份/签名和运行状态，不安装、不启动；通过不代表实际安装或跨机授权已测试。`--help` 显示说明。安装脚本没有网络下载或遥测。请保留 App 内第三方 MIT 许可与资源。
+`"/解压目录/install.command" --check` 只读检查当前系统、源包、目标身份/签名和运行状态，不安装、不启动；通过不代表实际安装或跨机授权已测试。`--help` 显示说明。安装脚本没有网络下载或遥测。请保留 App 内本项目 `LICENSE` 和原 `THIRD-PARTY-LICENSES.txt` 许可通知与资源。
 
 ## 构建与验证
 
@@ -51,8 +51,8 @@ open /Applications/AppToggle.app
 
 ```sh
 scripts/build-distribution.sh
-# 输出 dist/AppToggle-1.0.1-build8-internal-test/{AppToggle.app,install.command}
-# 以及 dist/AppToggle-1.0.1-build8-internal-test.zip
+# 输出 dist/AppToggle-1.0.1-build9-internal-test/{AppToggle.app,install.command}
+# 以及 dist/AppToggle-1.0.1-build9-internal-test.zip
 ```
 
 此命令固定使用现有 `WindowBookmarks Local Development` 证书 `0E9152B441DA60DA0CD4CA7DC515436CCAFDCCDD`，分别编译 macOS 13 的 ARM64 与 x86_64，合成 universal、移除调试符号、使用非个人发行标记并重新签名。任一架构编译或证书失败就停止，不静默生成单架构/ad-hoc 包，不创建证书或更改信任。分发副本仅包含应用可执行文件、元数据、依赖资源与许可；不带来源路径标记、个人规则、原始日志/截图、私钥或源码目录。已有同名内测产物不会被覆盖，重新打包前应先保留并移走旧产物。
@@ -73,4 +73,8 @@ scripts/build-distribution.sh
 
 ## 许可范围
 
-主项目尚未声明开源许可证；第三方 MIT 许可证仅适用于对应依赖，不自动覆盖 AppToggle 自有代码。公开或开源前应确认代码权属、适用的组织审批要求与主项目授权。
+AppToggle 自有代码、脚本及正式图标资源采用 [MIT License](LICENSE)，版权声明为 `Copyright (c) 2026 NicoKam`。分发 App 的 `Contents/Resources/LICENSE` 保留同一完整许可通知。
+
+第三方 KeyboardShortcuts 保留其原作者版权与 MIT 许可证，完整通知见 [THIRD-PARTY-LICENSES.txt](THIRD-PARTY-LICENSES.txt)，上游版本、来源及本地修改见 `Vendor/KeyboardShortcuts/VENDORED.md`；本项目的 MIT 声明不覆盖或替代第三方版权与通知。
+
+选择 MIT 不代表已确认任意第三方资料归属或完成公司开源审批。
